@@ -12,6 +12,7 @@ Only the Python standard library is used. No network, no secrets, no
 input files besides kitten.png in this repository.
 """
 
+import hashlib
 import os
 import shutil
 import struct
@@ -39,6 +40,15 @@ def png_dimensions(path):
     return width, height
 
 
+def file_sha256(path):
+    """SHA-256 of a file's bytes, for comparing source and copy."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main():
     if not os.path.isfile(SOURCE):
         print(f"missing image asset: {SOURCE}", file=sys.stderr)
@@ -54,7 +64,15 @@ def main():
     os.makedirs(DEST_DIR, exist_ok=True)
     shutil.copyfile(SOURCE, DEST)
     written = os.path.getsize(DEST)
-    print(f"wrote {DEST}: {width}x{height} PNG, {written} bytes")
+    if written != size:
+        print(f"copy incomplete: wrote {written} of {size} bytes",
+              file=sys.stderr)
+        return 1
+    if file_sha256(DEST) != file_sha256(SOURCE):
+        print("copy failed verification: entry.png differs from kitten.png",
+              file=sys.stderr)
+        return 1
+    print(f"wrote {DEST}: {width}x{height} PNG, {written} bytes (verified)")
     return 0
 
 
